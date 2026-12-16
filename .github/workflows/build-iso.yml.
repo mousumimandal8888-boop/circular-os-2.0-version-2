@@ -1,0 +1,78 @@
+
+name: Build Circular OS 2.0
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Circular OS project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+
+          mkdir -p /tmp/circular-builder
+          unzip -q Circular-OS-2.0-Builder.zip -d /tmp/circular-builder
+
+          cd /tmp/circular-builder/circular-os-2.0-builder
+
+          cp -a apps assets boot build config docs tests themes README.md "$GITHUB_WORKSPACE/"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            debootstrap \
+            squashfs-tools \
+            xorriso \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            grub-common \
+            mtools \
+            dosfstools \
+            isolinux \
+            syslinux-common \
+            python3 \
+            zip
+
+      - name: Verify project
+        run: |
+          python3 tests/verify_project.py
+
+      - name: Build bootable ISO
+        run: |
+          chmod +x build/build-iso.sh
+          sudo ./build/build-iso.sh --clean
+
+      - name: Verify ISO
+        run: |
+          ls -lh dist/
+          cd dist
+          sha256sum -c circular-os-2.0-amd64.iso.sha256
+
+      - name: Package ISO
+        run: |
+          mkdir -p release
+          cp dist/circular-os-2.0-amd64.iso release/
+          cp dist/circular-os-2.0-amd64.iso.sha256 release/
+          cp docs/INSTALLATION.md release/
+          cd release
+          zip -0 ../Circular-OS-2.0-Live-amd64.zip *
+
+      - name: Upload finished ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: Circular-OS-2.0-Live-amd64
+          path: Circular-OS-2.0-Live-amd64.zip
+          retention-days: 14
